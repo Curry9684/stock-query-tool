@@ -91,6 +91,7 @@ class StockApp(tk.Tk):
         self.result = None               # 最近一次查詢的完整結果
         self.canvas = None
         self.toolbar = None
+        self.fig = None
         self.queue = queue.Queue()
 
         self._build_style()
@@ -272,9 +273,25 @@ class StockApp(tk.Tk):
     def _build_chart_tab(self):
         self.tab_chart = ttk.Frame(self.nb, padding=6)
         self.nb.add(self.tab_chart, text="圖　表")
+
+        # 四張圖擠在一起每張都很小，所以改成一次看一張，
+        # 操作方式和上面的「查詢期間」一致（同樣用選鈕，不用下拉選單）。
+        bar = ttk.Frame(self.tab_chart)
+        bar.pack(fill="x", pady=(0, 6))
+        ttk.Label(bar, text="顯示圖形").pack(side="left", padx=(4, 10))
+        self.chart_kind = tk.StringVar(value="kline")
+        for label, key in charts.CHART_KINDS:
+            ttk.Radiobutton(bar, text=label, value=key, variable=self.chart_kind,
+                            command=self.on_chart_kind).pack(side="left", padx=(0, 10))
+        self.btn_png = ttk.Button(bar, text="將圖表存成 PNG", command=self.on_save_chart)
+        self.btn_png.pack(side="right", padx=4)
+        self.btn_png.state(["disabled"])
+
+        # 圖畫在這塊裡面，切換圖形時只清掉這塊，上面的選鈕不會跟著消失
+        self.chart_body = ttk.Frame(self.tab_chart)
+        self.chart_body.pack(fill="both", expand=True)
         self.chart_hint = ttk.Label(
-            self.tab_chart, text="查詢後會在這裡顯示日 K 線、成交量、折線圖與圓餅圖。",
-            style="Hint.TLabel")
+            self.chart_body, text="查詢後會在這裡顯示圖表。", style="Hint.TLabel")
         self.chart_hint.pack(pady=40)
 
     def _build_ai_tab(self):
@@ -691,22 +708,25 @@ class StockApp(tk.Tk):
                                ("↑ 無財務季報：ETF 沒有損益表。" if etf
                                 else "↑ 無財務季報，可能是該公司尚未公布，或資料來源未收錄。"))
 
+    def on_chart_kind(self):
+        """切換圖形。資料已經在手上，不用重新查詢，只要重畫。"""
+        if self.result:
+            self._render_chart(self.result)
+
     def _render_chart(self, res):
-        for w in self.tab_chart.winfo_children():
+        for w in self.chart_body.winfo_children():
             w.destroy()
 
-        fig = charts.build_figure(
+        self.fig = charts.build_figure(
             res["data"], res["analysis"],
-            title="%s（%s）　%s" % (res["name"], res["code"], res["label"]))
+            title="%s（%s）　%s" % (res["name"], res["code"], res["label"]),
+            kind=self.chart_kind.get())
+        self.btn_png.state(["!disabled"])
 
-        bar = ttk.Frame(self.tab_chart)
-        bar.pack(fill="x")
-        ttk.Button(bar, text="將圖表存成 PNG",
-                   command=lambda f=fig: self.on_save_chart(f)).pack(side="right", padx=4)
-
-        self.canvas = FigureCanvasTkAgg(fig, master=self.tab_chart)
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.chart_body)
         self.canvas.draw()
-        self.toolbar = NavigationToolbar2Tk(self.canvas, self.tab_chart, pack_toolbar=False)
+        self.toolbar = NavigationToolbar2Tk(self.canvas, self.chart_body,
+                                            pack_toolbar=False)
         self.toolbar.update()
         self.toolbar.pack(side="bottom", fill="x")
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
@@ -729,12 +749,17 @@ class StockApp(tk.Tk):
                    if ok else "（剪貼簿複製失敗，請自行開啟檔案複製）")):
             webbrowser.open("https://claude.ai/new")
 
-    def on_save_chart(self, fig):
+    def on_save_chart(self):
+        """存目前畫面上這一張。檔名帶上圖形名稱，一次存好幾張才分得出來。"""
+        if not getattr(self, "fig", None) or not self.result:
+            return
+        kind = dict((k, label) for label, k in charts.CHART_KINDS)[self.chart_kind.get()]
         path = filedialog.asksaveasfilename(
             defaultextension=".png", filetypes=[("PNG 圖檔", "*.png")],
-            initialfile="%s_%s_圖表.png" % (self.result["name"], self.result["label"]))
+            initialfile="%s_%s_%s.png" % (self.result["name"], self.result["label"],
+                                          kind.replace(" ", "")))
         if path:
-            charts.save_figure(fig, path)
+            charts.save_figure(self.fig, path)
             self.set_status("圖表已存檔：%s" % path)
 
 

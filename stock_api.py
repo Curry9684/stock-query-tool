@@ -44,12 +44,15 @@ FINMIND_URL = "https://api.finmindtrade.com/api/v4/data"
 TIMEOUT = 30
 
 # 期間代號 -> (名稱, 取幾個交易日, 股價連抓幾個月, 法人往前抓幾個日曆天)
+#
+# 「股價連抓幾個月」會比「取幾個交易日」多抓一些，多出來的資料不會顯示，
+# 是留給 K 線圖的均線用的：要畫出圖表最左邊那天的 MA20，必須先有它前面 20 天的收盤價。
 PERIODS = {
     "1": ("當天", 1, 2, 10),
     "2": ("近三天", 3, 2, 16),
     "3": ("近一週", 5, 2, 12),
-    "4": ("近一月", 22, 2, 45),
-    "5": ("近一季", 66, 4, 120),
+    "4": ("近一月", 22, 3, 45),       # 3 個月才夠畫近一月的 MA20
+    "5": ("近一季", 66, 6, 120),      # 6 個月才夠畫近一季的 MA60
     "6": ("近一年", 252, 13, 400),
 }
 
@@ -218,7 +221,8 @@ def fetch_all(stock_id, period_key, progress=None):
             progress(msg)
 
     step("取得股價…")
-    price = get_price_raw(stock_id, n_months, progress)[-n_days:]
+    price_full = get_price_raw(stock_id, n_months, progress)   # 含期間之前的歷史，供均線計算
+    price = price_full[-n_days:]                               # 實際顯示的區間
 
     step("取得本檔三大法人…")
     inst = get_institution_raw(stock_id, days_back)
@@ -246,6 +250,7 @@ def fetch_all(stock_id, period_key, progress=None):
         "period_key": period_key,
         "period_label": label,
         "price": price,
+        "price_full": price_full,
         "institution": inst,
         "market": market,
         "per": per,

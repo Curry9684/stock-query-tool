@@ -312,6 +312,8 @@ def build_all(raw):
     inst = institution_df(raw.get("institution"))
     return {
         "price": price,
+        # 期間之前的歷史股價，畫面不顯示，只給 K 線圖算均線用
+        "price_full": price_df(raw.get("price_full")) if raw.get("price_full") else price,
         "inst": inst,
         "inst_acc": institution_acc_df(raw.get("institution")),
         "market": market_inst_df(raw.get("market"),
