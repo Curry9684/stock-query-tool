@@ -15,7 +15,7 @@ from datetime import datetime
 
 import pandas as pd
 
-__all__ = ["build_summary", "copy_to_clipboard", "save_summary", "table"]
+__all__ = ["safe_filename", "build_summary", "copy_to_clipboard", "save_summary", "table"]
 
 MAX_ROWS = 40          # 每日明細最多列幾筆
 
@@ -346,11 +346,35 @@ def copy_to_clipboard(text, widget=None):
         return False
 
 
+# Windows 檔名不能出現這些字元（macOS 只禁止 / 和 :，所以在 Mac 測不出問題）
+_BAD_FILENAME_CHARS = '\\/:*?"<>|'
+
+
+def safe_filename(name):
+    """
+    把字串整理成三個平台都能用的檔名。
+
+    台股有「國巨*」「可寧衛*」這類帶星號的名稱（共 12 檔），
+    星號在 macOS 存得起來、到 Windows 一定失敗，所以換成全形星號保留原意。
+    其餘禁用字元換成底線，結尾的點和空白也要去掉（Windows 不允許）。
+    """
+    out = []
+    for ch in str(name):
+        if ch == "*":
+            out.append("＊")
+        elif ch in _BAD_FILENAME_CHARS:
+            out.append("_")
+        else:
+            out.append(ch)
+    return "".join(out).strip().rstrip(".") or "未命名"
+
+
 def save_summary(text, name, period_label, folder=None):
     """存成「分析資料_台積電_近一月_20261203_1430.txt」。回傳完整路徑。"""
     folder = folder or os.path.dirname(os.path.abspath(__file__))
     fname = "分析資料_%s_%s_%s.txt" % (
-        name, period_label, datetime.now().strftime("%Y%m%d_%H%M"))
+        safe_filename(name), safe_filename(period_label),
+        datetime.now().strftime("%Y%m%d_%H%M"))
     path = os.path.join(folder, fname)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)

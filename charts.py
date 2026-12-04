@@ -32,7 +32,8 @@ from matplotlib import font_manager as fm
 from matplotlib.ticker import FuncFormatter
 
 __all__ = ["setup_font", "draw_kline", "draw_volume", "draw_line",
-           "draw_pie", "build_figure", "save_figure", "CHART_KINDS"]
+           "draw_pie", "build_figure", "save_figure", "CHART_KINDS",
+           "CHINESE_FONT"]
 
 # 台股配色：紅=上漲、綠=下跌
 UP_COLOR = "#d32f2f"
@@ -62,17 +63,22 @@ _FONT_CANDIDATES = [
 
 
 def setup_font():
-    """挑一個系統裝得到的中文字體，否則圖上的中文會變成一堆空心方框。"""
+    """
+    挑一個系統裝得到的中文字體，否則圖上的中文會變成一堆空心方框。
+    回傳選中的字體名稱；一個都沒找到回 None，讓 GUI 可以提醒使用者。
+    """
+    plt.rcParams["axes.unicode_minus"] = False     # 負號不要變成亂碼
+    plt.rcParams["font.size"] = 9
     available = {f.name for f in fm.fontManager.ttflist}
     for name in _FONT_CANDIDATES:
         if name in available:
             plt.rcParams["font.sans-serif"] = [name]
-            break
-    plt.rcParams["axes.unicode_minus"] = False     # 負號不要變成亂碼
-    plt.rcParams["font.size"] = 9
+            return name
+    return None
 
 
-setup_font()
+# 模組載入時就決定好。GUI 會讀這個值，None 代表這台電腦沒有中文字體。
+CHINESE_FONT = setup_font()
 
 
 def _blank(ax, msg):

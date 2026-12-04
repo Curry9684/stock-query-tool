@@ -294,6 +294,16 @@ class StockApp(tk.Tk):
             self.chart_body, text="查詢後會在這裡顯示圖表。", style="Hint.TLabel")
         self.chart_hint.pack(pady=40)
 
+        # 這台電腦找不到任何中文字體時，圖上的中文會全部變成空心方框。
+        # 與其讓人以為程式壞了，不如直接說是字體問題、怎麼解決。
+        if charts.CHINESE_FONT is None:
+            ttk.Label(
+                self.tab_chart, foreground="#c62828", wraplength=1050, justify="left",
+                text="⚠ 這台電腦沒有偵測到中文字體，圖表上的中文會顯示成空心方框。\n"
+                     "　 Windows 請確認已安裝「微軟正黑體」，"
+                     "Linux 請安裝 Noto Sans CJK TC 或文泉驛字體。"
+            ).pack(fill="x", pady=(4, 0))
+
     def _build_ai_tab(self):
         frame = ttk.Frame(self.nb, padding=10)
         self.nb.add(frame, text="AI 分析摘要")
@@ -756,8 +766,9 @@ class StockApp(tk.Tk):
         kind = dict((k, label) for label, k in charts.CHART_KINDS)[self.chart_kind.get()]
         path = filedialog.asksaveasfilename(
             defaultextension=".png", filetypes=[("PNG 圖檔", "*.png")],
-            initialfile="%s_%s_%s.png" % (self.result["name"], self.result["label"],
-                                          kind.replace(" ", "")))
+            initialfile=ai_summary.safe_filename(
+                "%s_%s_%s.png" % (self.result["name"], self.result["label"],
+                                  kind.replace(" ", ""))))
         if path:
             charts.save_figure(self.fig, path)
             self.set_status("圖表已存檔：%s" % path)
