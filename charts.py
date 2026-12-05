@@ -385,6 +385,23 @@ CHART_KINDS = [
 ]
 
 
+def _keep_top_inches(fig, gs, inches):
+    """讓圖框上緣永遠距離圖片頂端固定的實際高度，而不是固定比例。"""
+    def apply(_event=None):
+        h = fig.get_figheight()
+        if h <= 0:
+            return
+        gs.update(top=max(0.5, 1 - inches / h))
+        # gs.update() 只會重排 pyplot 管理的圖，嵌在 tkinter 裡的圖要自己重排
+        for ax in fig.axes:
+            ss = ax.get_subplotspec()
+            if ss is not None and ss.get_gridspec() is gs:
+                ax.set_position(ss.get_position(fig))
+    apply()
+    # GUI 把 Figure 嵌進視窗後，視窗大小改變會觸發 resize_event，這時重算
+    fig.canvas.mpl_connect("resize_event", apply)
+
+
 def _build_single(fig, kind, price, price_full, chip):
     """單張模式：一張圖獨占整個畫面，看得清楚很多。"""
     if kind == "pie":
@@ -403,6 +420,10 @@ def _build_single(fig, kind, price, price_full, chip):
     ax = fig.add_subplot(gs[0, 0])
     if kind == "kline":
         draw_kline(ax, price, price_full, show_dates=True)
+        # K 線上方要疊三層：大標題、小標題、均線圖例。用比例留白的話，
+        # 視窗一矮（Windows 預設 1200x820 就會）三層就擠在一起，
+        # 所以改成固定留 0.85 吋，視窗拉大拉小都跟著重算。
+        _keep_top_inches(fig, gs, 0.85)
     elif kind == "volume":
         draw_volume(ax, price)
     else:
