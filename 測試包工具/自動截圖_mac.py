@@ -7,6 +7,12 @@
 截圖有兩種：
   截圖/        整個視窗的畫面（用 macOS 內建的 screencapture，需要「螢幕錄製」權限）
   圖表原檔/    直接由 matplotlib 存出的圖表 PNG（不需要任何權限，一定拿得到）
+
+截圖是「指定視窗」而不是「指定螢幕範圍」：
+  screencapture -l<視窗ID> 直接跟視窗管理員要這個視窗的畫面，
+  所以就算被別的視窗蓋住也照樣截得到，也不會把使用者桌面上其他東西拍進去。
+  視窗 ID 用系統內建的 osascript（JavaScript + CoreGraphics）依本程式的 PID 查，不用裝任何套件。
+  查不到 ID 時才退回舊的「截螢幕範圍」做法。
 """
 import os
 import platform
@@ -32,16 +38,57 @@ saved = []
 started = time.time()
 
 
+# 依 PID 找出這個程式自己的視窗 ID（kCGWindowLayer 0＝一般視窗，取面積最大的那個）
+_FIND_WIN = r"""
+ObjC.import("CoreGraphics"); ObjC.import("Foundation");
+function run(argv) {
+  var pid = parseInt(argv[0], 10);
+  var arr = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0));
+  var best = null;
+  for (var i = 0; i < arr.count; i++) {
+    var w = arr.objectAtIndex(i);
+    if (w.objectForKey("kCGWindowOwnerPID").js !== pid) continue;
+    if (w.objectForKey("kCGWindowLayer").js !== 0) continue;
+    var b = ObjC.deepUnwrap(w.objectForKey("kCGWindowBounds"));
+    var area = b.Width * b.Height;
+    if (!best || area > best.area) best = {id: w.objectForKey("kCGWindowNumber").js, area: area};
+  }
+  return best ? String(best.id) : "";
+}
+"""
+_win_id = None
+
+
+def window_id():
+    """查一次就記起來：視窗沒關掉之前 ID 不會變。"""
+    global _win_id
+    if _win_id is None:
+        try:
+            r = subprocess.run(["osascript", "-l", "JavaScript", "-e", _FIND_WIN, str(os.getpid())],
+                               capture_output=True, text=True, timeout=10)
+            _win_id = r.stdout.strip()
+        except Exception:
+            _win_id = ""
+        print("  視窗 ID：%s" % (_win_id or "查不到，改用截螢幕範圍"))
+    return _win_id
+
+
 def grab(name):
     app.lift()
     app.update()
     time.sleep(0.5)
     app.update()
-    # Tk 在 macOS 回報的座標單位是「點」，screencapture -R 也吃「點」，Retina 不用換算
-    x, y = app.winfo_rootx(), app.winfo_rooty()
-    w, h = app.winfo_width(), app.winfo_height()
     path = os.path.join(SHOTS, name)
-    subprocess.run(["screencapture", "-x", "-R%d,%d,%d,%d" % (x, y, w, h), path], check=False)
+    wid = window_id()
+    if wid:
+        # -l 只截這一個視窗（連標題列），被蓋住也沒關係；-o 不要視窗陰影
+        subprocess.run(["screencapture", "-x", "-o", "-l" + wid, path], check=False)
+    if not os.path.exists(path):
+        # 退路：截螢幕上的這塊範圍。
+        # Tk 在 macOS 回報的座標單位是「點」，screencapture -R 也吃「點」，Retina 不用換算
+        x, y = app.winfo_rootx(), app.winfo_rooty()
+        w, h = app.winfo_width(), app.winfo_height()
+        subprocess.run(["screencapture", "-x", "-R%d,%d,%d,%d" % (x, y, w, h), path], check=False)
     if os.path.exists(path):
         saved.append(name)
 
@@ -103,6 +150,12 @@ def wait_done():
 
 def take_all():
     tabs = ["01_查詢總覽", "02_股價明細", "03_三大法人", "04_基本面", "05_圖表", "06_AI分析摘要"]
+    # 先把六個分頁都點過一輪。第一個分頁從頭到尾都沒被切換過，
+    # 文字塞進去之後 Tk 不一定已經把它畫出來，直接截會得到一片空白。
+    for i in range(len(tabs)):
+        app.nb.select(i)
+        app.update()
+    time.sleep(0.3)
     for i, name in enumerate(tabs):
         app.nb.select(i)
         grab(name + ".png")

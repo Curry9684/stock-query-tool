@@ -54,6 +54,7 @@ else:
     UI_FONT, MONO_FONT = "Noto Sans CJK TC", "DejaVu Sans Mono"
 BG = "#f4f6f8"
 UP, DOWN = "#d32f2f", "#00897b"          # 台股配色：紅漲、綠跌
+TEXT_FG = "#1f2a33"                      # 白底文字框的字色，見 _text_tab()
 
 # 期間下拉選單：顯示文字 -> stock_api.PERIODS 的代號
 PERIOD_CHOICES = [(v[0], k) for k, v in sorted(api.PERIODS.items())]
@@ -188,8 +189,10 @@ class StockApp(tk.Tk):
     def _text_tab(self, title):
         frame = ttk.Frame(self.nb, padding=10)
         self.nb.add(frame, text=title)
+        # fg 一定要寫死。不寫的話 Tk 會用系統的 systemTextColor，
+        # 在 macOS 深色模式下那是「白色」，配上 bg="white" 就變成白字白底，整頁看起來是空的。
         txt = tk.Text(frame, wrap="none", font=(MONO_FONT, 12),
-                      bg="white", relief="flat", padx=14, pady=12)
+                      bg="white", fg=TEXT_FG, relief="flat", padx=14, pady=12)
         ys = ttk.Scrollbar(frame, orient="vertical", command=txt.yview)
         xs = ttk.Scrollbar(frame, orient="horizontal", command=txt.xview)
         txt.configure(yscrollcommand=ys.set, xscrollcommand=xs.set, state="disabled")
@@ -321,8 +324,9 @@ class StockApp(tk.Tk):
         # 捲軸要用 grid 才對得齊，所以另開一層子框架，不跟上面的 pack 混用
         body = ttk.Frame(frame)
         body.pack(fill="both", expand=True)
+        # fg 的理由同 _text_tab()：macOS 深色模式不寫死就會變白字白底
         self.txt_ai = tk.Text(body, wrap="none", font=(MONO_FONT, 11),
-                              bg="white", relief="flat", padx=12, pady=10)
+                              bg="white", fg=TEXT_FG, relief="flat", padx=12, pady=10)
         ys = ttk.Scrollbar(body, orient="vertical", command=self.txt_ai.yview)
         xs = ttk.Scrollbar(body, orient="horizontal", command=self.txt_ai.xview)
         self.txt_ai.configure(yscrollcommand=ys.set, xscrollcommand=xs.set,

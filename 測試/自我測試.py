@@ -84,6 +84,14 @@ def test_gui():
     check("輸入框預設為空", app.entry.get() == "")
     check("六個分頁", len(app.nb.tabs()) == 6)
 
+    # 白底的文字框一定要自己指定字色。macOS 深色模式下 Tk 的預設字色 systemTextColor
+    # 解析出來是白的，配上 bg="white" 就變成白字白底，整頁看起來像空的。
+    # （2026-12-15 在 Mac 上實際踩到，Windows 是淺色預設所以測不出來）
+    bad = [label for label, w in [("查詢總覽", app.tab_summary), ("AI 分析摘要", app.txt_ai)]
+           if app.winfo_rgb(w.cget("fg")) == app.winfo_rgb(w.cget("bg"))]
+    check("白底文字框的字色看得見", not bad,
+          ("白字白底：" + "、".join(bad)) if bad else "查詢總覽、AI 分析摘要")
+
     app.entry.delete(0, "end")
     app.entry.insert(0, "0050")
     app.period_key.set("4")
